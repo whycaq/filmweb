@@ -1,0 +1,87 @@
+import { createRouter, createWebHistory } from 'vue-router'
+import { useAuthStore } from '@/stores/authStore'
+
+const router = createRouter({
+  history: createWebHistory(),
+  routes: [
+    {
+      path: '/',
+      name: 'Home',
+      component: () => import('@/views/HomeView.vue')
+    },
+    {
+      path: '/movies',
+      name: 'Movies',
+      component: () => import('@/views/MoviesView.vue')
+    },
+    {
+      path: '/movie/:id',
+      name: 'MovieDetail',
+      component: () => import('@/views/MovieDetailView.vue')
+    },
+    {
+      path: '/forum',
+      name: 'Forum',
+      component: () => import('@/views/ForumView.vue')
+    },
+    {
+      path: '/profile',
+      name: 'Profile',
+      component: () => import('@/views/ProfileView.vue'),
+      meta: { requiresAuth: true } // 需要登录才能访问
+    },
+    {
+      path: '/login',
+      name: 'Login',
+      component: () => import('@/views/LoginView.vue'),
+      meta: { requiresGuest: true } // 已登录用户不能访问
+    },
+    {
+      path: '/register',
+      name: 'Register',
+      component: () => import('@/views/RegisterView.vue'),
+      meta: { requiresGuest: true } // 已登录用户不能访问
+    }
+  ]
+})
+
+/**
+ * 路由守卫：检查用户认证状态
+ */
+router.beforeEach(async (to, from, next) => {
+  const authStore = useAuthStore()
+
+  // 如果store还未初始化，先初始化（使用锁机制防止重复初始化）
+  if (!authStore.initialized && !authStore.loading) {
+    await authStore.init()
+  }
+
+  // 等待初始化完成（最多等待2秒）
+  let waitCount = 0
+  while (!authStore.initialized && authStore.loading && waitCount < 40) {
+    await new Promise(resolve => setTimeout(resolve, 50))
+    waitCount++
+  }
+
+  // 检查是否需要登录
+  if (to.meta.requiresAuth && !authStore.isAuthenticated) {
+    // 需要登录但未登录，跳转到登录页，并保存目标路由
+    next({
+      name: 'Login',
+      query: { redirect: to.fullPath }
+    })
+    return
+  }
+
+  // 检查是否需要游客状态（已登录用户不能访问登录/注册页）
+  if (to.meta.requiresGuest && authStore.isAuthenticated) {
+    // 已登录用户访问登录/注册页，跳转到首页
+    next({ name: 'Home' })
+    return
+  }
+
+  // 允许访问
+  next()
+})
+
+export default router
