@@ -1,7 +1,17 @@
-import { createClient } from '@supabase/supabase-js'
+import { createClient, SupabaseClient } from '@supabase/supabase-js'
+import { checkEnvVars, printEnvCheck } from '@/utils/envCheck'
+
+// 执行环境变量检查
+const envCheck = checkEnvVars()
+if (import.meta.env.DEV) {
+  printEnvCheck(envCheck)
+}
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
+
+// 创建 Supabase 客户端
+let supabase: SupabaseClient
 
 // 验证环境变量
 if (!supabaseUrl || !supabaseAnonKey) {
@@ -9,8 +19,7 @@ if (!supabaseUrl || !supabaseAnonKey) {
   if (!supabaseUrl) missingVars.push('VITE_SUPABASE_URL')
   if (!supabaseAnonKey) missingVars.push('VITE_SUPABASE_ANON_KEY')
   
-  console.error(
-    `❌ 缺少必需的环境变量: ${missingVars.join(', ')}\n\n` +
+  const errorMessage = `❌ 缺少必需的环境变量: ${missingVars.join(', ')}\n\n` +
     `请在项目根目录创建 .env 文件，并添加以下配置：\n\n` +
     `VITE_SUPABASE_URL=your_supabase_project_url\n` +
     `VITE_SUPABASE_ANON_KEY=your_supabase_anon_key\n\n` +
@@ -22,20 +31,52 @@ if (!supabaseUrl || !supabaseAnonKey) {
     `⚠️ 重要提示：\n` +
     `- 修改 .env 文件后，必须重启开发服务器（npm run dev）\n` +
     `- 确保环境变量名称正确（必须以 VITE_ 开头）\n` +
-    `- 确保值没有多余的空格或引号`
-  )
+    `- 确保值没有多余的空格或引号\n` +
+    `- 如果 .env 文件已存在，请检查文件内容是否正确`
   
-  throw new Error(`缺少必需的环境变量: ${missingVars.join(', ')}。请检查 .env 文件配置。`)
+  console.error(errorMessage)
+  
+  // 在开发环境下，不抛出错误，而是创建一个占位客户端
+  // 这样应用不会完全崩溃，用户可以看到错误提示
+  if (import.meta.env.DEV) {
+    console.warn('⚠️ 开发模式：创建占位 Supabase 客户端，应用将继续运行但功能受限')
+    console.warn('⚠️ 请检查上面的环境变量检查结果，修复问题后重启开发服务器')
+    // 创建一个占位客户端，避免应用崩溃
+    const placeholderUrl = 'https://placeholder.supabase.co'
+    const placeholderKey = 'placeholder-key'
+    supabase = createClient(placeholderUrl, placeholderKey)
+  } else {
+    // 生产环境直接抛出错误
+    throw new Error(`缺少必需的环境变量: ${missingVars.join(', ')}。请检查 .env 文件配置。`)
+  }
+} else if (!envCheck.allValid) {
+  // 环境变量存在但格式不正确
+  console.error('❌ 环境变量格式不正确，请检查 .env 文件')
+  console.error('💡 常见问题：')
+  console.error('   1. URL 或 Key 值被引号包裹（应该去掉引号）')
+  console.error('   2. 值前后有多余的空格')
+  console.error('   3. 值不正确（请从 Supabase Dashboard 重新复制）')
+  console.error('   4. 修改 .env 后未重启开发服务器')
+  
+  if (import.meta.env.DEV) {
+    console.warn('⚠️ 开发模式：尝试使用当前配置创建客户端，但可能无法正常工作')
+    supabase = createClient(supabaseUrl, supabaseAnonKey)
+  } else {
+    throw new Error('环境变量格式不正确，请检查 .env 文件配置。')
+  }
+} else {
+  // 正常创建客户端
+  supabase = createClient(supabaseUrl, supabaseAnonKey)
+  
+  // 输出环境变量加载状态（仅开发环境）
+  if (import.meta.env.DEV) {
+    console.log('✅ Supabase 环境变量已加载')
+    console.log('📍 Supabase URL:', supabaseUrl ? `${supabaseUrl.substring(0, 30)}...` : '未设置')
+    console.log('🔑 Anon Key:', supabaseAnonKey ? `${supabaseAnonKey.substring(0, 20)}...` : '未设置')
+  }
 }
 
-// 输出环境变量加载状态（仅开发环境）
-if (import.meta.env.DEV) {
-  console.log('✅ Supabase 环境变量已加载')
-  console.log('📍 Supabase URL:', supabaseUrl ? `${supabaseUrl.substring(0, 30)}...` : '未设置')
-  console.log('🔑 Anon Key:', supabaseAnonKey ? `${supabaseAnonKey.substring(0, 20)}...` : '未设置')
-}
-
-export const supabase = createClient(supabaseUrl, supabaseAnonKey)
+export { supabase }
 
 // 数据库表接口定义
 export interface User {

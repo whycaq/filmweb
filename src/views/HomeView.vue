@@ -24,8 +24,8 @@
             </router-link>
           </div>
         </div>
-      </div>
-    </section>
+        </div>
+      </section>
 
     <!-- Popular Movies Section -->
     <section class="movies-section">
@@ -38,6 +38,36 @@
           <p>加载中...</p>
           <p class="loading-hint">如果长时间未响应，请检查控制台错误信息</p>
         </div>
+        <div v-else-if="errorMessage" class="error-state">
+          <div class="error-icon">⚠️</div>
+          <h3 class="error-title">加载失败</h3>
+          <p class="error-message">{{ errorMessage }}</p>
+          <div class="error-actions">
+            <button @click="retryLoadMovies" class="retry-button" :disabled="loadingMovies">
+              <i class="fas fa-redo" :class="{ 'fa-spin': loadingMovies }"></i>
+              {{ loadingMovies ? '重试中...' : '重新加载' }}
+            </button>
+          </div>
+          <div class="error-suggestions">
+            <p class="suggestion-title">💡 解决建议：</p>
+            <ul class="suggestion-list">
+              <li v-if="errorMessage.includes('环境变量') || errorMessage.includes('API Key')">
+                检查项目根目录的 <code>.env</code> 文件是否存在
+              </li>
+              <li v-if="errorMessage.includes('环境变量') || errorMessage.includes('API Key')">
+                确保 <code>.env</code> 文件包含：
+                <code>VITE_SUPABASE_URL</code> 和 <code>VITE_SUPABASE_ANON_KEY</code>
+              </li>
+              <li v-if="errorMessage.includes('环境变量') || errorMessage.includes('API Key')">
+                <strong>重要：</strong>修改 <code>.env</code> 文件后，必须重启开发服务器（停止后重新运行 <code>npm run dev</code>）
+              </li>
+              <li v-if="errorMessage.includes('网络') || errorMessage.includes('超时')">
+                检查网络连接或 Supabase 服务状态
+              </li>
+              <li>打开浏览器控制台（F12）查看详细错误信息</li>
+            </ul>
+          </div>
+        </div>
         <div v-else-if="popularMovies.length === 0" class="empty-state">
           <p>暂无热门电影</p>
           <p class="empty-hint">请检查数据库连接或添加电影数据</p>
@@ -46,7 +76,7 @@
           <div v-for="movie in popularMovies" :key="movie.id" class="movie-card">
             <img 
               :src="getPosterUrl(movie.poster_url)" 
-              :alt="movie.title" 
+                :alt="movie.title"
               class="movie-image"
               @error="handleImageError"
             />
@@ -65,7 +95,7 @@
             </div>
           </div>
         </div>
-      </div>
+            </div>
     </section>
 
     <!-- Categories Section -->
@@ -76,12 +106,12 @@
           <div v-for="(category, index) in categories" :key="index" class="category-card">
             <div class="category-icon-wrapper">
               <i :class="category.icon" class="category-icon"></i>
-            </div>
+              </div>
             <h3 class="category-name">{{ category.name }}</h3>
+            </div>
           </div>
         </div>
-      </div>
-    </section>
+      </section>
 
     <!-- User Reviews Section -->
     <section class="reviews-section">
@@ -126,7 +156,7 @@
           <div v-if="userReviews.length === 0 && !loadingReviews" class="empty-state">
             <p>暂无用户评价</p>
           </div>
-        </div>
+    </div>
       </div>
     </section>
 
@@ -134,11 +164,12 @@
 </template>
 
 <script lang="ts" setup>
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useMovieStore } from '@/stores/movieStore'
 import { usePostStore } from '@/stores/postStore'
 import { databaseService, type Movie, type Post } from '@/services/supabase'
+import { diagnose, printDiagnosis } from '@/utils/diagnose'
 
 const router = useRouter()
 const movieStore = useMovieStore()
@@ -147,6 +178,7 @@ const postStore = usePostStore()
 // Popular movies data - 从数据库获取前4部电影
 const popularMovies = ref<Movie[]>([])
 const loadingMovies = ref(false)
+const errorMessage = ref<string | null>(null)
 
 // Categories data - 静态分类数据
 const categories = ref([
@@ -198,23 +230,23 @@ const handleImageError = (event: Event) => {
 }
 
 // 加载热门电影（只加载前4部，提高性能）
-const loadPopularMovies = async () => {
+const loadPopularMovies = async (forceRefresh = false) => {
   loadingMovies.value = true
+  errorMessage.value = null // 重置错误消息
+  
   try {
-    console.log('开始加载热门电影...')
+    console.log('开始加载热门电影...', forceRefresh ? '(强制刷新)' : '')
     
-    // 添加超时处理（30秒超时）
-    const timeoutPromise = new Promise((_, reject) => {
-      setTimeout(() => reject(new Error('加载超时：请检查网络连接或数据库配置')), 30000)
-    })
+    // 如果强制刷新，先清除缓存
+    if (forceRefresh) {
+      movieStore.clearCache()
+    }
     
     // 直接获取前4部电影，不需要加载全部
-    const movies = await Promise.race([
-      movieStore.fetchMovies(false, 4),
-      timeoutPromise
-    ]) as Movie[] | undefined
+    // fetchMovies 内部已经有重试机制，不需要额外的超时处理
+    const movies = await movieStore.fetchMovies(forceRefresh, 4)
     
-    console.log('热门电影加载完成:', movies?.length || 0, '部')
+    console.log('✅ 热门电影加载完成:', movies?.length || 0, '部')
     popularMovies.value = movies || []
     
     // 如果没有数据，显示提示
@@ -223,16 +255,43 @@ const loadPopularMovies = async () => {
     }
   } catch (error) {
     console.error('❌ 加载热门电影失败:', error)
-    const errorMessage = error instanceof Error ? error.message : '未知错误'
-    console.error('错误详情:', errorMessage)
+    const errMsg = error instanceof Error ? error.message : '未知错误'
+    console.error('错误详情:', errMsg)
+    
+    // 设置用户友好的错误消息
+    if (errMsg.includes('缺少必需的环境变量') || errMsg.includes('环境变量')) {
+      errorMessage.value = '环境变量未配置或配置不正确'
+    } else if (errMsg.includes('API Key') || errMsg.includes('JWT') || errMsg.includes('Invalid API key')) {
+      errorMessage.value = 'API Key 无效，请检查 .env 文件配置'
+    } else if (errMsg.includes('超时') || errMsg.includes('Network')) {
+      errorMessage.value = '网络连接失败或请求超时（已自动重试3次）'
+    } else if (errMsg.includes('表不存在')) {
+      errorMessage.value = '数据库表不存在，请检查数据库配置'
+    } else {
+      errorMessage.value = errMsg
+    }
+    
+    // 自动运行诊断
+    console.log('🔍 正在运行系统诊断...')
+    try {
+      const diagnosis = await diagnose()
+      printDiagnosis(diagnosis)
+    } catch (diagnoseError) {
+      console.error('诊断工具运行失败:', diagnoseError)
+    }
     
     // 显示用户友好的错误提示
-    if (errorMessage.includes('超时')) {
+    if (errMsg.includes('超时')) {
       console.error('💡 建议：检查网络连接或Supabase配置')
-    } else if (errorMessage.includes('API Key') || errorMessage.includes('JWT')) {
+    } else if (errMsg.includes('API Key') || errMsg.includes('JWT')) {
       console.error('💡 建议：检查 .env 文件中的 VITE_SUPABASE_ANON_KEY 配置')
-    } else if (errorMessage.includes('表不存在')) {
+    } else if (errMsg.includes('表不存在')) {
       console.error('💡 建议：检查数据库表是否已创建')
+    } else if (errMsg.includes('缺少必需的环境变量')) {
+      console.error('💡 建议：')
+      console.error('   1. 检查项目根目录是否有 .env 文件')
+      console.error('   2. 确保 .env 文件包含 VITE_SUPABASE_URL 和 VITE_SUPABASE_ANON_KEY')
+      console.error('   3. 修改 .env 文件后，必须重启开发服务器（npm run dev）')
     }
     
     popularMovies.value = []
@@ -240,6 +299,12 @@ const loadPopularMovies = async () => {
     loadingMovies.value = false
     console.log('热门电影加载状态已更新')
   }
+}
+
+// 重试加载电影
+const retryLoadMovies = () => {
+  console.log('🔄 用户点击重试按钮，重新加载电影...')
+  loadPopularMovies(true) // 强制刷新
 }
 
 // 加载用户评价（从影评帖子中获取）
@@ -279,11 +344,42 @@ const loadUserReviews = async () => {
   }
 }
 
+// 页面可见性变化时自动重试
+const handleVisibilityChange = () => {
+  if (document.visibilityState === 'visible' && errorMessage.value) {
+    console.log('📄 页面重新可见，自动重试加载...')
+    loadPopularMovies(true) // 强制刷新
+  }
+}
+
+// 网络状态变化时自动重试
+const handleOnline = () => {
+  if (errorMessage.value) {
+    console.log('🌐 网络已恢复，自动重试加载...')
+    loadPopularMovies(true) // 强制刷新
+  }
+}
+
 onMounted(async () => {
+  // 立即清除缓存，确保获取最新数据
+  console.log('🗑️ 正在清除缓存...')
+  movieStore.clearCache()
+  
+  // 添加页面可见性监听
+  document.addEventListener('visibilitychange', handleVisibilityChange)
+  // 添加网络状态监听
+  window.addEventListener('online', handleOnline)
+  
   await Promise.all([
-    loadPopularMovies(),
+    loadPopularMovies(true), // 强制刷新，获取最新数据
     loadUserReviews()
   ])
+})
+
+// 组件卸载时移除监听器
+onUnmounted(() => {
+  document.removeEventListener('visibilitychange', handleVisibilityChange)
+  window.removeEventListener('online', handleOnline)
 })
 </script>
 
@@ -598,7 +694,7 @@ onMounted(async () => {
 
 .reviews-list {
   display: flex;
-  flex-direction: column;
+    flex-direction: column;
   gap: 24px;
 }
 
@@ -698,6 +794,112 @@ onMounted(async () => {
   margin-top: 8px;
 }
 
+.error-state {
+  text-align: center;
+  padding: 64px 24px;
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  margin: 24px 0;
+}
+
+.error-icon {
+  font-size: 3rem;
+  margin-bottom: 16px;
+}
+
+.error-title {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #dc2626;
+  margin-bottom: 12px;
+}
+
+.error-message {
+  font-size: 1rem;
+  color: #991b1b;
+  margin-bottom: 24px;
+  font-weight: 500;
+}
+
+.error-actions {
+  margin: 24px 0;
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+}
+
+.retry-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 24px;
+  background-color: #34495e;
+  color: white;
+  border: none;
+  border-radius: 6px;
+  font-size: 1rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.retry-button:hover:not(:disabled) {
+  background-color: #2c3e50;
+  transform: translateY(-1px);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+}
+
+.retry-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.retry-button i {
+  font-size: 0.9rem;
+}
+
+.error-suggestions {
+  text-align: left;
+  max-width: 600px;
+  margin: 0 auto;
+  background-color: white;
+  padding: 20px;
+  border-radius: 6px;
+  border: 1px solid #fecaca;
+}
+
+.suggestion-title {
+  font-weight: 600;
+  color: #7f1d1d;
+  margin-bottom: 12px;
+}
+
+.suggestion-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.suggestion-list li {
+  padding: 8px 0;
+  color: #4b5563;
+  line-height: 1.6;
+}
+
+.suggestion-list li code {
+  background-color: #f3f4f6;
+  padding: 2px 6px;
+  border-radius: 3px;
+  font-family: 'Courier New', monospace;
+  font-size: 0.9em;
+  color: #1f2937;
+}
+
+.suggestion-list li strong {
+  color: #dc2626;
+}
+
 /* 响应式设计 */
 @media (min-width: 640px) {
   .movies-grid {
@@ -710,7 +912,7 @@ onMounted(async () => {
     flex-direction: row;
     align-items: center;
   }
-
+  
   .hero-content {
     width: 50%;
     margin-bottom: 0;

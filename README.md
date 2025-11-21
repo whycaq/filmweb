@@ -253,7 +253,23 @@ npm run preview
 - **更新帖子**: `databaseService.updatePost(id, updates)` - 更新帖子内容
 - **删除帖子**: `databaseService.deletePost(id)` - 删除帖子
 
-### 2.1 帖子点赞
+### 2.1 发布帖子功能
+用户可以在论坛页面点击"发布新帖"按钮，进入发布帖子页面。发布帖子需要：
+- **登录状态**: 只有登录用户才能发布帖子
+- **必填字段**:
+  - 帖子标题（最多200字符）
+  - 帖子内容
+  - 帖子类型（讨论/影评/提问）
+- **可选字段**:
+  - 关联电影（可以从电影列表中选择）
+- **发布流程**:
+  1. 用户填写帖子信息
+  2. 点击"发布帖子"按钮
+  3. 系统验证表单并保存到数据库
+  4. 发布成功后自动跳转到论坛页面，并显示成功提示
+  5. 新发布的帖子会出现在帖子列表顶部
+
+### 2.2 帖子点赞
 - **切换点赞状态**: `databaseService.togglePostLike(userId, postId)` - 点赞/取消点赞帖子
 - **检查是否已点赞**: `databaseService.checkPostLike(userId, postId)` - 检查用户是否已点赞
 - **获取点赞数**: `databaseService.getPostLikesCount(postId)` - 获取帖子点赞总数
@@ -294,6 +310,7 @@ npm run preview
 - `/movies` - 电影列表页
 - `/movie/:id` - 电影详情页
 - `/forum` - 论坛页面
+- `/forum/create` - 发布帖子页面（需要登录）
 - `/profile` - 个人资料页（需要登录）
 - `/login` - 登录页面
 - `/register` - 注册页面
@@ -304,7 +321,7 @@ npm run preview
 - [x] Supabase 数据库表设计
 - [x] 用户认证功能（登录/注册）
 - [ ] 电影信息展示
-- [ ] 论坛帖子功能
+- [x] 论坛帖子功能（发布帖子）
 - [x] 评论功能（支持嵌套回复）
 - [x] 点赞功能（帖子点赞、评论点赞）
 - [x] 收藏功能（电影收藏）
@@ -410,10 +427,138 @@ npm run preview
 
 ## 部署说明
 
-项目将部署到 Netlify：
+### 部署到 Vercel（推荐）
+
+Vercel 是部署 Vue 3 项目的理想平台，支持自动构建、CDN 加速和全球部署。
+
+#### 方法一：通过 Vercel 网站部署（推荐新手）
+
+1. **准备代码仓库**
+   - 确保代码已推送到 GitHub、GitLab 或 Bitbucket
+   - 如果没有，可以创建一个新的仓库并推送代码：
+     ```bash
+     git init
+     git add .
+     git commit -m "Initial commit"
+     git remote add origin <你的仓库地址>
+     git push -u origin main
+     ```
+
+2. **登录 Vercel**
+   - 访问 [Vercel 官网](https://vercel.com)
+   - 使用 GitHub/GitLab/Bitbucket 账号登录
+
+3. **导入项目**
+   - 点击 **"Add New..."** > **"Project"**
+   - 选择你的代码仓库
+   - 点击 **"Import"**
+
+4. **配置项目设置**
+   Vercel 会自动检测到这是一个 Vite 项目，配置如下：
+   - **Framework Preset**: `Vite`（自动检测）
+   - **Root Directory**: `./`（默认）
+   - **Build Command**: `npm run build`（默认）
+   - **Output Directory**: `dist`（默认）
+   - **Install Command**: `npm install`（默认）
+
+5. **配置环境变量**（重要！）
+   - 在 **"Environment Variables"** 部分，点击 **"+ Add More"**
+   - 添加以下环境变量：
+     ```
+     VITE_SUPABASE_URL=你的Supabase项目URL
+     VITE_SUPABASE_ANON_KEY=你的Supabase匿名密钥
+     ```
+   - 或者点击 **"Import .env"** 按钮，如果你有 `.env` 文件可以直接导入
+   - **注意**：环境变量值不要包含引号
+
+6. **部署**
+   - 点击 **"Deploy"** 按钮
+   - 等待构建完成（通常需要 1-3 分钟）
+   - 部署成功后，Vercel 会提供一个 URL（例如：`https://your-project.vercel.app`）
+
+7. **访问网站**
+   - 部署完成后，点击提供的 URL 即可访问你的网站
+   - 每次推送代码到仓库，Vercel 会自动重新部署
+
+#### 方法二：通过 Vercel CLI 部署（适合开发者）
+
+1. **安装 Vercel CLI**
+   ```bash
+   npm install -g vercel
+   ```
+
+2. **登录 Vercel**
+   ```bash
+   vercel login
+   ```
+
+3. **部署项目**
+   ```bash
+   vercel
+   ```
+   - 首次部署会询问一些问题，按提示回答即可
+   - 选择项目根目录：`./`
+   - 是否覆盖设置：`N`（使用默认配置）
+
+4. **配置环境变量**
+   ```bash
+   vercel env add VITE_SUPABASE_URL
+   vercel env add VITE_SUPABASE_ANON_KEY
+   ```
+   - 按提示输入对应的值
+
+5. **生产环境部署**
+   ```bash
+   vercel --prod
+   ```
+
+#### 部署后检查清单
+
+✅ **环境变量已配置**
+- 在 Vercel Dashboard > Settings > Environment Variables 中确认
+- 确保生产环境（Production）已添加所有变量
+
+✅ **构建成功**
+- 在 Vercel Dashboard > Deployments 中查看构建日志
+- 确认没有构建错误
+
+✅ **网站可访问**
+- 打开部署后的 URL
+- 检查控制台是否有错误
+- 测试登录、注册等核心功能
+
+✅ **数据库连接正常**
+- 打开网站后，检查浏览器控制台
+- 应该看到 `✅ Supabase 环境变量已加载` 的日志
+- 如果看到错误，检查环境变量是否正确配置
+
+#### 常见问题
+
+**问题1：构建失败**
+- 检查 `package.json` 中的构建脚本是否正确
+- 查看构建日志中的具体错误信息
+- 确保所有依赖都已正确安装
+
+**问题2：环境变量未生效**
+- 确保环境变量名称以 `VITE_` 开头
+- 重新部署项目（修改环境变量后需要重新部署）
+- 检查环境变量是否添加到正确的环境（Production/Preview/Development）
+
+**问题3：页面404错误**
+- 检查 `vercel.json` 中的 `rewrites` 配置是否正确
+- 确保所有路由都指向 `index.html`（SPA 路由需要）
+
+**问题4：数据库连接失败**
+- 检查环境变量是否正确配置
+- 确认 Supabase URL 和 Key 是否正确
+- 检查 Supabase 项目的 RLS 策略是否允许匿名访问
+
+### 部署到 Netlify
+
+项目也可以部署到 Netlify：
 1. 构建项目：`npm run build`
 2. 将 `dist` 目录部署到 Netlify
-3. 配置环境变量
+3. 配置环境变量（在 Netlify Dashboard > Site settings > Environment variables）
 
 ## 许可证
 

@@ -3,7 +3,28 @@
     <div class="container">
       <div class="forum-header">
         <h1 class="page-title">论坛讨论</h1>
-        <router-link to="/forum" class="btn-primary">发布新帖</router-link>
+        <router-link 
+          v-if="isAuthenticated"
+          to="/forum/create" 
+          class="btn-primary"
+        >
+          <i class="fas fa-plus"></i>
+          发布新帖
+        </router-link>
+        <router-link 
+          v-else
+          to="/login" 
+          class="btn-primary"
+        >
+          <i class="fas fa-sign-in-alt"></i>
+          登录后发布
+        </router-link>
+      </div>
+
+      <!-- 成功提示 -->
+      <div v-if="showSuccessMessage" class="success-message">
+        <i class="fas fa-check-circle"></i>
+        帖子发布成功！
       </div>
 
       <div class="forum-filters">
@@ -66,11 +87,34 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { usePostStore } from '@/stores/postStore'
+import { useAuthStore } from '@/stores/authStore'
 import type { Post } from '@/services/supabase'
 
+const route = useRoute()
 const postStore = usePostStore()
+const authStore = useAuthStore()
+
+// 检查用户是否已登录
+const isAuthenticated = computed(() => authStore.isAuthenticated)
+
+// 成功提示
+const showSuccessMessage = ref(false)
+
+// 监听路由查询参数，如果发布成功则显示提示并刷新列表
+watch(() => route.query.success, (success) => {
+  if (success === 'true') {
+    showSuccessMessage.value = true
+    // 刷新帖子列表
+    postStore.fetchPosts()
+    // 3秒后隐藏提示
+    setTimeout(() => {
+      showSuccessMessage.value = false
+    }, 3000)
+  }
+}, { immediate: true })
 
 // 使用 store 中的帖子数据
 const posts = computed(() => postStore.posts)
@@ -111,6 +155,14 @@ onMounted(async () => {
   // 如果 store 中没有数据，则从数据库加载
   if (postStore.posts.length === 0) {
     await postStore.fetchPosts()
+  }
+  
+  // 检查是否有成功提示
+  if (route.query.success === 'true') {
+    showSuccessMessage.value = true
+    setTimeout(() => {
+      showSuccessMessage.value = false
+    }, 3000)
   }
 })
 </script>
@@ -310,6 +362,31 @@ onMounted(async () => {
 
 .error-state {
   color: #ef4444;
+}
+
+.success-message {
+  padding: 12px 16px;
+  background-color: #d4edda;
+  border: 1px solid #c3e6cb;
+  border-radius: 4px;
+  color: #155724;
+  margin-bottom: 24px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  animation: slideDown 0.3s ease-out;
+}
+
+@keyframes slideDown {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 @media (max-width: 640px) {
